@@ -40,6 +40,16 @@ Or provide an OAuth bearer token directly:
 export ANTHROPIC_AUTH_TOKEN="anthropic-oauth-or-proxy-bearer-token"
 ```
 
+OpenAI-compatible routes can also use provider-specific env vars:
+
+```bash
+export OPENAI_API_KEY="..."
+export XAI_API_KEY="..."
+export DASHSCOPE_API_KEY="..."
+export VOLCENGINE_API_KEY="..."
+export BYTEPLUS_API_KEY="..."
+```
+
 ## Mock parity harness
 
 The workspace now includes a deterministic Anthropic-compatible mock service and a clean-environment CLI harness for end-to-end parity checks.
@@ -79,7 +89,7 @@ Primary artifacts:
 
 | Feature | Status |
 |---------|--------|
-| Anthropic / OpenAI-compatible provider flows + streaming | ✅ |
+| Anthropic / xAI / OpenAI-compatible / DashScope / Volcengine / BytePlus provider flows + streaming | ✅ |
 | Direct bearer-token auth via `ANTHROPIC_AUTH_TOKEN` | ✅ |
 | Interactive REPL (rustyline) | ✅ |
 | Tool system (bash, read, write, edit, grep, glob) | ✅ |

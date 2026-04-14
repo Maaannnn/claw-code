@@ -32,15 +32,7 @@ impl ProviderClient {
                 OpenAiCompatConfig::xai(),
             )?)),
             ProviderKind::OpenAi => {
-                // DashScope models (qwen-*) also return ProviderKind::OpenAi because they
-                // speak the OpenAI wire format, but they need the DashScope config which
-                // reads DASHSCOPE_API_KEY and points at dashscope.aliyuncs.com.
-                let config = match providers::metadata_for_model(&resolved_model) {
-                    Some(meta) if meta.auth_env == "DASHSCOPE_API_KEY" => {
-                        OpenAiCompatConfig::dashscope()
-                    }
-                    _ => OpenAiCompatConfig::openai(),
-                };
+                let config = openai_compat_config_for_model(&resolved_model);
                 Ok(Self::OpenAi(OpenAiCompatClient::from_env(config)?))
             }
         }
@@ -142,6 +134,27 @@ pub fn read_xai_base_url() -> String {
     openai_compat::read_base_url(OpenAiCompatConfig::xai())
 }
 
+fn openai_compat_config_for_model(model: &str) -> OpenAiCompatConfig {
+    match providers::metadata_for_model(model) {
+        Some(meta) if meta.auth_env == "DASHSCOPE_API_KEY" => OpenAiCompatConfig::dashscope(),
+        Some(meta)
+            if meta.auth_env == "VOLCENGINE_API_KEY"
+                && meta.base_url_env == "VOLCENGINE_CODING_PLAN_BASE_URL" =>
+        {
+            OpenAiCompatConfig::volcengine_coding_plan()
+        }
+        Some(meta) if meta.auth_env == "VOLCENGINE_API_KEY" => OpenAiCompatConfig::volcengine(),
+        Some(meta)
+            if meta.auth_env == "BYTEPLUS_API_KEY"
+                && meta.base_url_env == "BYTEPLUS_CODING_PLAN_BASE_URL" =>
+        {
+            OpenAiCompatConfig::byteplus_coding_plan()
+        }
+        Some(meta) if meta.auth_env == "BYTEPLUS_API_KEY" => OpenAiCompatConfig::byteplus(),
+        _ => OpenAiCompatConfig::openai(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Mutex, OnceLock};
@@ -233,6 +246,60 @@ mod tests {
                 );
             }
             other => panic!("Expected ProviderClient::OpenAi for qwen-plus, got: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn volcengine_coding_plan_model_uses_volcengine_config_not_openai() {
+        let _lock = env_lock();
+        let _volcengine = EnvVarGuard::set("VOLCENGINE_API_KEY", Some("test-volcengine-key"));
+        let _openai = EnvVarGuard::set("OPENAI_API_KEY", None);
+
+        let client = ProviderClient::from_model("volcengine-coding-plan/doubao-seed-2.0-code");
+
+        assert!(
+            client.is_ok(),
+            "volcengine coding-plan should build with VOLCENGINE_API_KEY, got: {:?}",
+            client.err()
+        );
+
+        match client.unwrap() {
+            ProviderClient::OpenAi(openai_client) => {
+                assert!(
+                    openai_client.base_url().contains("/api/coding/v3"),
+                    "volcengine coding-plan should route to /api/coding/v3, got: {}",
+                    openai_client.base_url()
+                );
+            }
+            other => {
+                panic!("Expected ProviderClient::OpenAi for volcengine coding-plan, got: {other:?}")
+            }
+        }
+    }
+
+    #[test]
+    fn byteplus_model_uses_byteplus_config_not_openai() {
+        let _lock = env_lock();
+        let _byteplus = EnvVarGuard::set("BYTEPLUS_API_KEY", Some("test-byteplus-key"));
+        let _openai = EnvVarGuard::set("OPENAI_API_KEY", None);
+
+        let client = ProviderClient::from_model("byteplus/seed-2-0-pro-260328");
+
+        assert!(
+            client.is_ok(),
+            "byteplus should build with BYTEPLUS_API_KEY, got: {:?}",
+            client.err()
+        );
+
+        match client.unwrap() {
+            ProviderClient::OpenAi(openai_client) => {
+                assert!(
+                    openai_client.base_url().contains("bytepluses.com/api/v3"),
+                    "byteplus should route to bytepluses.com/api/v3, got: {}",
+                    openai_client.base_url()
+                );
+            }
+            other => panic!("Expected ProviderClient::OpenAi for byteplus, got: {other:?}"),
         }
     }
 }

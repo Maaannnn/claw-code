@@ -19,6 +19,12 @@ use super::{preflight_message_request, Provider, ProviderFuture};
 pub const DEFAULT_XAI_BASE_URL: &str = "https://api.x.ai/v1";
 pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
 pub const DEFAULT_DASHSCOPE_BASE_URL: &str = "https://dashscope.aliyuncs.com/compatible-mode/v1";
+pub const DEFAULT_VOLCENGINE_BASE_URL: &str = "https://ark.cn-beijing.volces.com/api/v3";
+pub const DEFAULT_VOLCENGINE_CODING_PLAN_BASE_URL: &str =
+    "https://ark.cn-beijing.volces.com/api/coding/v3";
+pub const DEFAULT_BYTEPLUS_BASE_URL: &str = "https://ark.ap-southeast.bytepluses.com/api/v3";
+pub const DEFAULT_BYTEPLUS_CODING_PLAN_BASE_URL: &str =
+    "https://ark.ap-southeast.bytepluses.com/api/coding/v3";
 const REQUEST_ID_HEADER: &str = "request-id";
 const ALT_REQUEST_ID_HEADER: &str = "x-request-id";
 const DEFAULT_INITIAL_BACKOFF: Duration = Duration::from_secs(1);
@@ -36,6 +42,8 @@ pub struct OpenAiCompatConfig {
 const XAI_ENV_VARS: &[&str] = &["XAI_API_KEY"];
 const OPENAI_ENV_VARS: &[&str] = &["OPENAI_API_KEY"];
 const DASHSCOPE_ENV_VARS: &[&str] = &["DASHSCOPE_API_KEY"];
+const VOLCENGINE_ENV_VARS: &[&str] = &["VOLCENGINE_API_KEY"];
+const BYTEPLUS_ENV_VARS: &[&str] = &["BYTEPLUS_API_KEY"];
 
 impl OpenAiCompatConfig {
     #[must_use]
@@ -73,11 +81,53 @@ impl OpenAiCompatConfig {
     }
 
     #[must_use]
+    pub const fn volcengine() -> Self {
+        Self {
+            provider_name: "Volcengine",
+            api_key_env: "VOLCENGINE_API_KEY",
+            base_url_env: "VOLCENGINE_BASE_URL",
+            default_base_url: DEFAULT_VOLCENGINE_BASE_URL,
+        }
+    }
+
+    #[must_use]
+    pub const fn volcengine_coding_plan() -> Self {
+        Self {
+            provider_name: "Volcengine",
+            api_key_env: "VOLCENGINE_API_KEY",
+            base_url_env: "VOLCENGINE_CODING_PLAN_BASE_URL",
+            default_base_url: DEFAULT_VOLCENGINE_CODING_PLAN_BASE_URL,
+        }
+    }
+
+    #[must_use]
+    pub const fn byteplus() -> Self {
+        Self {
+            provider_name: "BytePlus",
+            api_key_env: "BYTEPLUS_API_KEY",
+            base_url_env: "BYTEPLUS_BASE_URL",
+            default_base_url: DEFAULT_BYTEPLUS_BASE_URL,
+        }
+    }
+
+    #[must_use]
+    pub const fn byteplus_coding_plan() -> Self {
+        Self {
+            provider_name: "BytePlus",
+            api_key_env: "BYTEPLUS_API_KEY",
+            base_url_env: "BYTEPLUS_CODING_PLAN_BASE_URL",
+            default_base_url: DEFAULT_BYTEPLUS_CODING_PLAN_BASE_URL,
+        }
+    }
+
+    #[must_use]
     pub fn credential_env_vars(self) -> &'static [&'static str] {
-        match self.provider_name {
-            "xAI" => XAI_ENV_VARS,
-            "OpenAI" => OPENAI_ENV_VARS,
-            "DashScope" => DASHSCOPE_ENV_VARS,
+        match self.api_key_env {
+            "XAI_API_KEY" => XAI_ENV_VARS,
+            "OPENAI_API_KEY" => OPENAI_ENV_VARS,
+            "DASHSCOPE_API_KEY" => DASHSCOPE_ENV_VARS,
+            "VOLCENGINE_API_KEY" => VOLCENGINE_ENV_VARS,
+            "BYTEPLUS_API_KEY" => BYTEPLUS_ENV_VARS,
             _ => &[],
         }
     }
@@ -1480,6 +1530,38 @@ mod tests {
                 provider: "xAI",
                 ..
             }
+        ));
+    }
+
+    #[test]
+    fn missing_volcengine_api_key_is_provider_specific() {
+        let _lock = env_lock();
+        std::env::remove_var("VOLCENGINE_API_KEY");
+        let error = OpenAiCompatClient::from_env(OpenAiCompatConfig::volcengine())
+            .expect_err("missing key should error");
+        assert!(matches!(
+            error,
+            ApiError::MissingCredentials {
+                provider: "Volcengine",
+                env_vars,
+                ..
+            } if env_vars == &["VOLCENGINE_API_KEY"]
+        ));
+    }
+
+    #[test]
+    fn missing_byteplus_api_key_is_provider_specific() {
+        let _lock = env_lock();
+        std::env::remove_var("BYTEPLUS_API_KEY");
+        let error = OpenAiCompatClient::from_env(OpenAiCompatConfig::byteplus_coding_plan())
+            .expect_err("missing key should error");
+        assert!(matches!(
+            error,
+            ApiError::MissingCredentials {
+                provider: "BytePlus",
+                env_vars,
+                ..
+            } if env_vars == &["BYTEPLUS_API_KEY"]
         ));
     }
 

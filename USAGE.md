@@ -22,6 +22,7 @@ cargo build --workspace
 - One of:
   - `ANTHROPIC_API_KEY` for direct API access
   - `ANTHROPIC_AUTH_TOKEN` for bearer-token auth
+  - `OPENAI_API_KEY`, `XAI_API_KEY`, `DASHSCOPE_API_KEY`, `VOLCENGINE_API_KEY`, or `BYTEPLUS_API_KEY` for OpenAI-compatible routes
 - Optional: `ANTHROPIC_BASE_URL` when targeting a proxy or local service
 
 ## Install / build the workspace
@@ -101,6 +102,18 @@ Model aliases currently supported by the CLI:
 export ANTHROPIC_API_KEY="sk-ant-..."
 ```
 
+### Volcengine API key
+
+```bash
+export VOLCENGINE_API_KEY="your-volcengine-key"
+```
+
+### BytePlus API key
+
+```bash
+export BYTEPLUS_API_KEY="your-byteplus-key"
+```
+
 ### OAuth
 
 ```bash
@@ -117,10 +130,12 @@ export ANTHROPIC_AUTH_TOKEN="anthropic-oauth-or-proxy-bearer-token"
 | `sk-ant-*` API key | `ANTHROPIC_API_KEY` | `x-api-key: sk-ant-...` | [console.anthropic.com](https://console.anthropic.com) |
 | OAuth access token (opaque) | `ANTHROPIC_AUTH_TOKEN` | `Authorization: Bearer ...` | an Anthropic-compatible proxy or OAuth flow that mints bearer tokens |
 | OpenRouter key (`sk-or-v1-*`) | `OPENAI_API_KEY` + `OPENAI_BASE_URL=https://openrouter.ai/api/v1` | `Authorization: Bearer ...` | [openrouter.ai/keys](https://openrouter.ai/keys) |
+| Volcengine API key | `VOLCENGINE_API_KEY` | `Authorization: Bearer ...` | Volcengine ARK / Coding Plan |
+| BytePlus API key | `BYTEPLUS_API_KEY` | `Authorization: Bearer ...` | BytePlus ModelArk / Coding Plan |
 
 **Why this matters:** if you paste an `sk-ant-*` key into `ANTHROPIC_AUTH_TOKEN`, Anthropic's API will return `401 Invalid bearer token` because `sk-ant-*` keys are rejected over the Bearer header. The fix is a one-line env var swap — move the key to `ANTHROPIC_API_KEY`. Recent `claw` builds detect this exact shape (401 + `sk-ant-*` in the Bearer slot) and append a hint to the error message pointing at the fix.
 
-**If you meant a different provider:** if `claw` reports missing Anthropic credentials but you already have `OPENAI_API_KEY`, `XAI_API_KEY`, or `DASHSCOPE_API_KEY` exported, you most likely forgot to prefix the model name with the provider's routing prefix. Use `--model openai/gpt-4.1-mini` (OpenAI-compat / OpenRouter / Ollama), `--model grok` (xAI), or `--model qwen-plus` (DashScope) and the prefix router will select the right backend regardless of the ambient credentials. The error message now includes a hint that names the detected env var.
+**If you meant a different provider:** if `claw` reports missing Anthropic credentials but you already have `OPENAI_API_KEY`, `XAI_API_KEY`, `DASHSCOPE_API_KEY`, `VOLCENGINE_API_KEY`, or `BYTEPLUS_API_KEY` exported, you most likely forgot to prefix the model name with the provider's routing prefix. Use `--model openai/gpt-4.1-mini` (OpenAI-compat / OpenRouter / Ollama), `--model grok` (xAI), `--model qwen-plus` (DashScope), `--model volcengine/doubao-seed-2-0-pro-260215`, or `--model byteplus/seed-2-0-pro-260328` and the prefix router will select the right backend regardless of the ambient credentials. The error message now includes a hint that names the detected env var.
 
 ## Local Models
 
@@ -183,9 +198,33 @@ Model names starting with `qwen/` or `qwen-` are automatically routed to the Das
 
 Reasoning variants (`qwen-qwq-*`, `qwq-*`, `*-thinking`) automatically strip `temperature`/`top_p`/`frequency_penalty`/`presence_penalty` before the request hits the wire (these params are rejected by reasoning models).
 
+### Volcengine
+
+```bash
+export VOLCENGINE_API_KEY="your-volcengine-key"
+
+cd rust
+./target/debug/claw --model "volcengine/doubao-seed-2-0-pro-260215" prompt "hello"
+./target/debug/claw --model "volcengine-coding-plan/doubao-seed-2.0-code" prompt "hello"
+```
+
+Use `VOLCENGINE_BASE_URL` to override the standard endpoint or `VOLCENGINE_CODING_PLAN_BASE_URL` to override the coding-plan endpoint.
+
+### BytePlus
+
+```bash
+export BYTEPLUS_API_KEY="your-byteplus-key"
+
+cd rust
+./target/debug/claw --model "byteplus/seed-2-0-pro-260328" prompt "hello"
+./target/debug/claw --model "byteplus-coding-plan/dola-seed-2.0-pro" prompt "hello"
+```
+
+Use `BYTEPLUS_BASE_URL` to override the standard endpoint or `BYTEPLUS_CODING_PLAN_BASE_URL` to override the coding-plan endpoint.
+
 ## Supported Providers & Models
 
-`claw` has three built-in provider backends. The provider is selected automatically based on the model name, falling back to whichever credential is present in the environment.
+`claw` has built-in provider routes for Anthropic, xAI, OpenAI-compatible endpoints, DashScope, Volcengine, Volcengine Coding Plan, BytePlus, and BytePlus Coding Plan. The route is selected automatically based on the model name, falling back to whichever credential is present in the environment when the model name does not carry a routing prefix.
 
 ### Provider matrix
 
@@ -195,10 +234,14 @@ Reasoning variants (`qwen-qwq-*`, `qwq-*`, `*-thinking`) automatically strip `te
 | **xAI** | OpenAI-compatible | `XAI_API_KEY` | `XAI_BASE_URL` | `https://api.x.ai/v1` |
 | **OpenAI-compatible** | OpenAI Chat Completions | `OPENAI_API_KEY` | `OPENAI_BASE_URL` | `https://api.openai.com/v1` |
 | **DashScope** (Alibaba) | OpenAI-compatible | `DASHSCOPE_API_KEY` | `DASHSCOPE_BASE_URL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| **Volcengine** | OpenAI-compatible | `VOLCENGINE_API_KEY` | `VOLCENGINE_BASE_URL` | `https://ark.cn-beijing.volces.com/api/v3` |
+| **Volcengine Coding Plan** | OpenAI-compatible | `VOLCENGINE_API_KEY` | `VOLCENGINE_CODING_PLAN_BASE_URL` | `https://ark.cn-beijing.volces.com/api/coding/v3` |
+| **BytePlus** | OpenAI-compatible | `BYTEPLUS_API_KEY` | `BYTEPLUS_BASE_URL` | `https://ark.ap-southeast.bytepluses.com/api/v3` |
+| **BytePlus Coding Plan** | OpenAI-compatible | `BYTEPLUS_API_KEY` | `BYTEPLUS_CODING_PLAN_BASE_URL` | `https://ark.ap-southeast.bytepluses.com/api/coding/v3` |
 
 The OpenAI-compatible backend also serves as the gateway for **OpenRouter**, **Ollama**, and any other service that speaks the OpenAI `/v1/chat/completions` wire format — just point `OPENAI_BASE_URL` at the service.
 
-**Model-name prefix routing:** If a model name starts with `openai/`, `gpt-`, `qwen/`, or `qwen-`, the provider is selected by the prefix regardless of which env vars are set. This prevents accidental misrouting to Anthropic when multiple credentials exist in the environment.
+**Model-name prefix routing:** If a model name starts with `openai/`, `gpt-`, `qwen/`, `qwen-`, `volcengine/`, `volcengine-coding-plan/`, `byteplus/`, or `byteplus-coding-plan/`, the provider is selected by the prefix regardless of which env vars are set. This prevents accidental misrouting when multiple credentials exist in the environment.
 
 ### Tested models and aliases
 
@@ -235,8 +278,9 @@ Local project settings override user-level settings. Aliases resolve through the
 
 1. If the resolved model name starts with `claude` → Anthropic.
 2. If it starts with `grok` → xAI.
-3. Otherwise, `claw` checks which credential is set: `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` first, then `OPENAI_API_KEY`, then `XAI_API_KEY`.
-4. If nothing matches, it defaults to Anthropic.
+3. If it starts with `openai/`, `gpt-`, `qwen/`, `qwen-`, `volcengine/`, `volcengine-coding-plan/`, `byteplus/`, or `byteplus-coding-plan/` → the corresponding OpenAI-compatible route.
+4. Otherwise, `claw` checks which credential is set: `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` first, then `OPENAI_API_KEY`, then `XAI_API_KEY`.
+5. If nothing matches, it defaults to Anthropic.
 
 ## FAQ
 

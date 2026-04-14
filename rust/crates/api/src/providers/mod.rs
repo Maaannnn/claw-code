@@ -194,7 +194,72 @@ pub fn metadata_for_model(model: &str) -> Option<ProviderMetadata> {
             default_base_url: openai_compat::DEFAULT_DASHSCOPE_BASE_URL,
         });
     }
+    if canonical.starts_with("volcengine-coding-plan/") {
+        return Some(ProviderMetadata {
+            provider: ProviderKind::OpenAi,
+            auth_env: "VOLCENGINE_API_KEY",
+            base_url_env: "VOLCENGINE_CODING_PLAN_BASE_URL",
+            default_base_url: openai_compat::DEFAULT_VOLCENGINE_CODING_PLAN_BASE_URL,
+        });
+    }
+    if canonical.starts_with("volcengine/") {
+        return Some(ProviderMetadata {
+            provider: ProviderKind::OpenAi,
+            auth_env: "VOLCENGINE_API_KEY",
+            base_url_env: "VOLCENGINE_BASE_URL",
+            default_base_url: openai_compat::DEFAULT_VOLCENGINE_BASE_URL,
+        });
+    }
+    if canonical.starts_with("byteplus-coding-plan/") {
+        return Some(ProviderMetadata {
+            provider: ProviderKind::OpenAi,
+            auth_env: "BYTEPLUS_API_KEY",
+            base_url_env: "BYTEPLUS_CODING_PLAN_BASE_URL",
+            default_base_url: openai_compat::DEFAULT_BYTEPLUS_CODING_PLAN_BASE_URL,
+        });
+    }
+    if canonical.starts_with("byteplus/") {
+        return Some(ProviderMetadata {
+            provider: ProviderKind::OpenAi,
+            auth_env: "BYTEPLUS_API_KEY",
+            base_url_env: "BYTEPLUS_BASE_URL",
+            default_base_url: openai_compat::DEFAULT_BYTEPLUS_BASE_URL,
+        });
+    }
     None
+}
+
+#[must_use]
+pub fn provider_route_label_for_model(model: &str) -> &'static str {
+    match metadata_for_model(model) {
+        Some(ProviderMetadata {
+            auth_env: "DASHSCOPE_API_KEY",
+            ..
+        }) => "dashscope",
+        Some(ProviderMetadata {
+            auth_env: "VOLCENGINE_API_KEY",
+            base_url_env: "VOLCENGINE_CODING_PLAN_BASE_URL",
+            ..
+        }) => "volcengine-coding-plan",
+        Some(ProviderMetadata {
+            auth_env: "VOLCENGINE_API_KEY",
+            ..
+        }) => "volcengine",
+        Some(ProviderMetadata {
+            auth_env: "BYTEPLUS_API_KEY",
+            base_url_env: "BYTEPLUS_CODING_PLAN_BASE_URL",
+            ..
+        }) => "byteplus-coding-plan",
+        Some(ProviderMetadata {
+            auth_env: "BYTEPLUS_API_KEY",
+            ..
+        }) => "byteplus",
+        _ => match detect_provider_kind(model) {
+            ProviderKind::Anthropic => "anthropic",
+            ProviderKind::Xai => "xai",
+            ProviderKind::OpenAi => "openai",
+        },
+    }
 }
 
 #[must_use]
@@ -267,6 +332,36 @@ pub fn model_token_limit(model: &str) -> Option<ModelTokenLimit> {
             max_output_tokens: 64_000,
             context_window_tokens: 131_072,
         }),
+        "volcengine/doubao-seed-2-0-pro-260215"
+        | "volcengine/doubao-seed-2-0-lite-260215"
+        | "volcengine/doubao-seed-2-0-mini-260215"
+        | "volcengine/doubao-seed-2-0-code-preview-260215"
+        | "volcengine/kimi-k2-5-260127"
+        | "volcengine-coding-plan/doubao-seed-2.0-code"
+        | "volcengine-coding-plan/doubao-seed-2.0-pro"
+        | "volcengine-coding-plan/doubao-seed-2.0-lite"
+        | "volcengine-coding-plan/doubao-seed-code"
+        | "volcengine-coding-plan/kimi-k2.5"
+        | "byteplus/seed-2-0-pro-260328"
+        | "byteplus/seed-2-0-lite-260228"
+        | "byteplus/seed-2-0-mini-260215"
+        | "byteplus/kimi-k2-5-260127" => Some(ModelTokenLimit {
+            max_output_tokens: 64_000,
+            context_window_tokens: 256_000,
+        }),
+        "volcengine/glm-4-7-251222"
+        | "volcengine-coding-plan/minimax-m2.5"
+        | "volcengine-coding-plan/glm-4.7"
+        | "byteplus/glm-4-7-251222" => Some(ModelTokenLimit {
+            max_output_tokens: 64_000,
+            context_window_tokens: 200_000,
+        }),
+        "volcengine/deepseek-v3-2-251201" | "volcengine-coding-plan/deepseek-v3.2" => {
+            Some(ModelTokenLimit {
+                max_output_tokens: 64_000,
+                context_window_tokens: 128_000,
+            })
+        }
         _ => None,
     }
 }
@@ -324,6 +419,16 @@ const FOREIGN_PROVIDER_ENV_VARS: &[(&str, &str, &str)] = &[
         "DASHSCOPE_API_KEY",
         "Alibaba DashScope",
         "prefix your model name with `qwen/` or `qwen-` (e.g. `--model qwen-plus`) so prefix routing selects the DashScope backend",
+    ),
+    (
+        "VOLCENGINE_API_KEY",
+        "Volcengine",
+        "prefix your model name with `volcengine/` or `volcengine-coding-plan/` so prefix routing selects the Volcengine route",
+    ),
+    (
+        "BYTEPLUS_API_KEY",
+        "BytePlus",
+        "prefix your model name with `byteplus/` or `byteplus-coding-plan/` so prefix routing selects the BytePlus route",
     ),
 ];
 
@@ -435,6 +540,7 @@ mod tests {
     use serde_json::json;
 
     use crate::error::ApiError;
+    use crate::providers::openai_compat;
     use crate::types::{
         InputContentBlock, InputMessage, MessageRequest, ToolChoice, ToolDefinition,
     };
@@ -442,8 +548,8 @@ mod tests {
     use super::{
         anthropic_missing_credentials, anthropic_missing_credentials_hint, detect_provider_kind,
         load_dotenv_file, max_tokens_for_model, max_tokens_for_model_with_override,
-        model_token_limit, parse_dotenv, preflight_message_request, resolve_model_alias,
-        ProviderKind,
+        model_token_limit, parse_dotenv, preflight_message_request, provider_route_label_for_model,
+        resolve_model_alias, ProviderKind,
     };
 
     /// Serializes every test in this module that mutates process-wide
@@ -555,6 +661,73 @@ mod tests {
     }
 
     #[test]
+    fn volcengine_and_byteplus_prefixes_route_to_provider_specific_configs() {
+        let volcengine = super::metadata_for_model("volcengine/doubao-seed-2-0-pro-260215")
+            .expect("volcengine prefix must resolve");
+        assert_eq!(volcengine.provider, ProviderKind::OpenAi);
+        assert_eq!(volcengine.auth_env, "VOLCENGINE_API_KEY");
+        assert_eq!(volcengine.base_url_env, "VOLCENGINE_BASE_URL");
+        assert_eq!(
+            volcengine.default_base_url,
+            openai_compat::DEFAULT_VOLCENGINE_BASE_URL
+        );
+
+        let volcengine_plan =
+            super::metadata_for_model("volcengine-coding-plan/doubao-seed-2.0-code")
+                .expect("volcengine coding-plan prefix must resolve");
+        assert_eq!(volcengine_plan.provider, ProviderKind::OpenAi);
+        assert_eq!(volcengine_plan.auth_env, "VOLCENGINE_API_KEY");
+        assert_eq!(
+            volcengine_plan.base_url_env,
+            "VOLCENGINE_CODING_PLAN_BASE_URL"
+        );
+        assert_eq!(
+            volcengine_plan.default_base_url,
+            openai_compat::DEFAULT_VOLCENGINE_CODING_PLAN_BASE_URL
+        );
+
+        let byteplus = super::metadata_for_model("byteplus/seed-2-0-pro-260328")
+            .expect("byteplus prefix must resolve");
+        assert_eq!(byteplus.provider, ProviderKind::OpenAi);
+        assert_eq!(byteplus.auth_env, "BYTEPLUS_API_KEY");
+        assert_eq!(byteplus.base_url_env, "BYTEPLUS_BASE_URL");
+        assert_eq!(
+            byteplus.default_base_url,
+            openai_compat::DEFAULT_BYTEPLUS_BASE_URL
+        );
+
+        let byteplus_plan = super::metadata_for_model("byteplus-coding-plan/dola-seed-2.0-pro")
+            .expect("byteplus coding-plan prefix must resolve");
+        assert_eq!(byteplus_plan.provider, ProviderKind::OpenAi);
+        assert_eq!(byteplus_plan.auth_env, "BYTEPLUS_API_KEY");
+        assert_eq!(byteplus_plan.base_url_env, "BYTEPLUS_CODING_PLAN_BASE_URL");
+        assert_eq!(
+            byteplus_plan.default_base_url,
+            openai_compat::DEFAULT_BYTEPLUS_CODING_PLAN_BASE_URL
+        );
+    }
+
+    #[test]
+    fn provider_route_label_reports_specific_openai_compatible_routes() {
+        assert_eq!(
+            provider_route_label_for_model("volcengine/doubao-seed-2-0-pro-260215"),
+            "volcengine"
+        );
+        assert_eq!(
+            provider_route_label_for_model("volcengine-coding-plan/doubao-seed-2.0-code"),
+            "volcengine-coding-plan"
+        );
+        assert_eq!(
+            provider_route_label_for_model("byteplus/seed-2-0-pro-260328"),
+            "byteplus"
+        );
+        assert_eq!(
+            provider_route_label_for_model("byteplus-coding-plan/dola-seed-2.0-pro"),
+            "byteplus-coding-plan"
+        );
+    }
+
+    #[test]
     fn keeps_existing_max_token_heuristic() {
         assert_eq!(max_tokens_for_model("opus"), 32_000);
         assert_eq!(max_tokens_for_model("grok-3"), 64_000);
@@ -623,6 +796,24 @@ mod tests {
                 .expect("grok-mini should resolve to a registered model")
                 .context_window_tokens,
             131_072
+        );
+        assert_eq!(
+            model_token_limit("volcengine/doubao-seed-2-0-pro-260215")
+                .expect("volcengine standard model should be registered")
+                .context_window_tokens,
+            256_000
+        );
+        assert_eq!(
+            model_token_limit("volcengine-coding-plan/glm-4.7")
+                .expect("volcengine coding-plan model should be registered")
+                .context_window_tokens,
+            200_000
+        );
+        assert_eq!(
+            model_token_limit("byteplus/seed-2-0-pro-260328")
+                .expect("byteplus standard model should be registered")
+                .context_window_tokens,
+            256_000
         );
     }
 
